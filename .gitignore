@@ -1,0 +1,4 @@
+# Local, secret-bearing config -- never commit these.
+config.env
+vps/client-config.env
+*.bak
