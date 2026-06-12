@@ -42,8 +42,14 @@ dl() { # <url> <dest>
 gh_latest_tag() { # <owner/repo>
   local repo="$1"
   if has curl; then
-    curl -fsSL --connect-timeout 20 "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null \
-      | grep -m1 '"tag_name"' | cut -d'"' -f4
+    if has jq; then
+      curl -fsSL --connect-timeout 20 "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null \
+        | jq -r '.tag_name'
+    else
+      # Fallback to grep; avoid -m1 to prevent 'curl' write errors (exit 23) in pipefail mode.
+      curl -fsSL --connect-timeout 20 "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null \
+        | grep '"tag_name"' | head -n1 | cut -d'"' -f4
+    fi
   fi
 }
 
@@ -61,14 +67,27 @@ detect_arch() {
 
 # mptcpize + libmptcpwrap.so (forces MPTCP on any TCP app via LD_PRELOAD).
 install_mptcpize() {
-  if has mptcpize; then info "mptcpize already present"; return 0; fi
-  log "Installing mptcpd (provides mptcpize) ..."
-  if has apt-get; then
-    DEBIAN_FRONTEND=noninteractive apt-get update -y >/dev/null 2>&1 || true
-    DEBIAN_FRONTEND=noninteractive apt-get install -y mptcpd >/dev/null 2>&1 || true
+  if has mptcpize; then
+    info "mptcpize already present"
+  else
+    log "Installing mptcpd (provides mptcpize) ..."
+    if has apt-get; then
+      DEBIAN_FRONTEND=noninteractive apt-get update -y >/dev/null 2>&1 || true
+      DEBIAN_FRONTEND=noninteractive apt-get install -y mptcpd >/dev/null 2>&1 || true
+    fi
+    has mptcpize || die "Could not install 'mptcpize'. Install the 'mptcpd' package for your distro, then re-run."
+    info "mptcpize installed"
   fi
-  has mptcpize || die "Could not install 'mptcpize'. Install the 'mptcpd' package for your distro, then re-run."
-  info "mptcpize installed"
+
+  # The 'mptcpd' package also auto-enables mptcp.service: a userspace MPTCP
+  # path-manager daemon (single-subflow-per-interface + address-advertiser
+  # plugins) that drives the SAME kernel endpoint table bond.sh manages by
+  # hand. The two fight over it -- flush/re-add races show up as repeated
+  # "add_addr: too many addresses or duplicate one" log spam, leave stale
+  # endpoints (e.g. a removed interface's dead ifindex) occupying slots, and
+  # can silently stop the 2nd WiFi's subflow endpoint from ever registering.
+  # mptcpize's LD_PRELOAD shim doesn't need this daemon, so keep it off.
+  systemctl disable --now mptcp.service >/dev/null 2>&1 || true
 }
 
 # shadowsocks-rust: installs sslocal + ssserver into /usr/local/bin.

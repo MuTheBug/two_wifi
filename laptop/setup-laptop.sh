@@ -146,7 +146,7 @@ After=wifi-bond-ss.service
 
 [Service]
 EnvironmentFile=${CONF_DIR}/config.env
-ExecStart=/usr/local/bin/tun2socks -device tun://\${TUN_NAME} -proxy socks5://127.0.0.1:\${SOCKS_PORT} -loglevel warning
+ExecStart=/usr/local/bin/tun2socks -device tun://\${TUN_NAME} -proxy socks5://127.0.0.1:\${SOCKS_PORT} -loglevel warn
 ExecStartPost=/usr/local/bin/wifi-bond _enable-tun-default
 ExecStopPost=/usr/local/bin/wifi-bond _disable-tun-default
 Restart=on-failure

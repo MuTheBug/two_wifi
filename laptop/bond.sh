@@ -75,6 +75,11 @@ iface_gw() { # <dev>
   fi
   [ -n "$gw" ] || gw="$(ip -4 route show default dev "$1" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="via"){print $(i+1); exit}}')"
   [ -n "$gw" ] || gw="$(ip -4 route show dev "$1" 2>/dev/null | awk '/default/{for(i=1;i<=NF;i++) if($i=="via"){print $(i+1); exit}}')"
+  # With two active default-route-capable connections, NetworkManager only
+  # promotes ONE of them into the main table; the other keeps its default
+  # route solely in its own auto-assigned per-connection table (commonly
+  # 100+ifindex). Check all tables as a last resort.
+  [ -n "$gw" ] || gw="$(ip -4 route show table all default dev "$1" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="via"){print $(i+1); exit}}')"
   echo "$gw"
 }
 
