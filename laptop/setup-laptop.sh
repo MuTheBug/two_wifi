@@ -117,6 +117,13 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/local/bin/wifi-bond _setup-base
 ExecStop=/usr/local/bin/wifi-bond _teardown
+# On boot, one WiFi (esp. a USB dongle) may still be associating when
+# NetworkManager-wait-online returns -- retry instead of failing permanently,
+# so the unit ends up "active" and the dispatcher's re-apply guard works.
+Restart=on-failure
+RestartSec=2
+StartLimitIntervalSec=60
+StartLimitBurst=10
 
 [Install]
 WantedBy=multi-user.target
@@ -159,6 +166,9 @@ EOF
 systemctl daemon-reload
 info "Installed systemd units: wifi-bond-routes, wifi-bond-ss, wifi-bond"
 
+systemctl enable wifi-bond-routes.service wifi-bond-ss.service wifi-bond.service >/dev/null
+info "Enabled wifi-bond services to start at boot"
+
 # --- 7. NetworkManager dispatcher (re-apply on WiFi reconnect) -------------
 if [ -d /etc/NetworkManager/dispatcher.d ]; then
   cat > /etc/NetworkManager/dispatcher.d/90-wifi-bond <<'EOF'
@@ -194,8 +204,9 @@ Bring the bond up now (test it):
     # start a big download, then:
     ${C_BLU}sudo wifi-bond bw${C_RST}          # watch BOTH WiFis carry traffic
 
-Make it start at boot once you're happy:
-    ${C_BLU}sudo wifi-bond enable${C_RST}
+Already enabled to start automatically at boot (and re-applies on WiFi
+reconnect via the NetworkManager dispatcher). To turn that off:
+    ${C_BLU}sudo wifi-bond disable${C_RST}
 
 Turn it off / on:
     ${C_BLU}sudo wifi-bond down${C_RST}  /  ${C_BLU}sudo wifi-bond up${C_RST}
